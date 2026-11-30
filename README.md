@@ -1,4 +1,4 @@
-[![Save - GameSpice addon](docs/banner.png)](https://moddingcommunity.com/a/137-gs-save)
+[![Save - GameSpice addon](https://raw.githubusercontent.com/gamespice-platform/save/main/docs/banner.png)](https://moddingcommunity.com/a/137-gs-save)
 
 Godot 4.7+ addon for save games: slots, versioned documents with migrations, atomic writes, integrity checks and a pluggable local or cloud store that works on desktop, mobile and in the browser. Part of the [GameSpice](https://github.com/gamespice-platform) addon family. It needs only [GameSpice Core](https://github.com/gamespice-platform/core).
 
