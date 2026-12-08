@@ -69,10 +69,6 @@ godot --headless --path . res://examples/save_selftest.tscn
 
 The self-test is offline and exits non-zero on any failure.
 
-## Status
-
-A GameSpice addon under the MIT licence, built with Claude Code. `save_selftest` is the headless scene. [Zee's Games](https://zeesgames.com) are built on the GameSpice addons and run on live servers, and all of them vendor this addon. Please report bugs by opening an issue.
-
 ## Used by
 
 ### Zee's Games
@@ -98,11 +94,7 @@ All fourteen games vendor it:
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
 
-## Licence
-
-MIT. See [LICENSE](LICENSE). Only the TMC back-end web infrastructure is not open source.
-
-## Status: work in progress
+## Status
 
 GameSpice is large and still a big work in progress, in active development. A lot of it works, but it is not ready for general use yet. APIs, addon versions and layouts can change, so expect rough edges and breaking changes. No dates are promised.
 
@@ -113,3 +105,9 @@ It is also a very large codebase: 94 public repositories in this organisation, m
 - In use: games in Zee's Games run it on live servers.
 - Not ready: the API is still moving; the latest tag is `v0.2.2` and any tag can still bring breaking changes.
 - Problems and plans: [issue tracker](https://github.com/gamespice-platform/save/issues).
+
+A GameSpice addon under the MIT licence, built with Claude Code. `save_selftest` is the headless scene. [Zee's Games](https://zeesgames.com) are built on the GameSpice addons and run on live servers, and all of them vendor this addon. Please report bugs by opening an issue.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Only the TMC back-end web infrastructure is not open source.
