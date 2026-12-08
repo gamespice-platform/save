@@ -4,10 +4,29 @@ Godot 4.7+ addon for save games: slots, versioned documents with migrations, ato
 
 A save is a JSON payload wrapped in a small envelope (format, version, time, sha256). `GSSaveSlots` writes it to named slots through a `GSSaveStore`, keeps the previous copy as a backup, and on load verifies the checksum, falls back to the backup if the newest copy is damaged, and runs your migrations up to the current version.
 
-## Install
+## What it does
+
+| Feature | State |
+| --- | --- |
+| Named slots over a pluggable store (`GSSaveSlots`, `GSSaveStore`) | Works |
+| Versioned documents with migrations up to `current_version` | Works |
+| sha256 checksum in a small envelope | Works |
+| Atomic writes, previous copy kept as a backup | Works |
+| Damaged saves set aside as `<slot>.sav.corrupt`, never deleted | Works |
+| Autosave and save on exit or pause (`GSSaveAutosave`) | Works |
+| Local file store on desktop, mobile and in the browser | Works |
+| Cloud store | You write a `GSSaveStore` over your own service |
+| Encryption | Not provided: the checksum catches damage and casual edits only |
+
+## Install / Getting started
 
 1. Copy `addons/gs_save/` and `addons/gs_core/` into your project.
 2. Enable gs-save in *Project > Project Settings > Plugins*.
+
+```bash
+git clone https://github.com/gamespice-platform/save
+cp -r save/addons/gs_save your-project/addons/   # then enable the plugin; copy gs_core too
+```
 
 ## Quick start
 
