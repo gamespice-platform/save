@@ -146,13 +146,14 @@ func _read_remote(key: String) -> GSResult:
 	return GSResult.success(null)
 
 
-func _ask(query: Dictionary[String, String]) -> GSResult:
+## Untyped on purpose, as in [method _send]: the client adds an integer `ts` to a copy of it.
+func _ask(query: Dictionary) -> GSResult:  # perf-lint: allow untyped_array the client adds an int to a copy
 	if not is_instance_valid(client):
 		return GSResult.fail(GSError.CODE_STATE, "no backbone client")
 	return _answer(await client.call(&"get_integration", PATH, query))
 
 
-func _send(path: String, body: Dictionary[String, String]) -> GSResult:
+func _send(path: String, body: Dictionary) -> GSResult:  # perf-lint: allow untyped_array the client adds an int to a copy
 	if not is_instance_valid(client):
 		return GSResult.fail(GSError.CODE_STATE, "no backbone client")
 	return _answer(await client.call(&"post_integration", path, body))

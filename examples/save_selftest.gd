@@ -4,7 +4,7 @@ extends Node
 ## Counts sections run to their last line as well as checks, because a script error aborts a section and not the run.
 
 const EXPECTED_SECTIONS := 10
-const EXPECTED_CHECKS := 103
+const EXPECTED_CHECKS := 104
 
 var _passed := 0
 var _failed := 0
@@ -236,11 +236,13 @@ class FakeSite:
 	extends RefCounted
 	var docs: Dictionary[String, String] = {}
 	var calls: int = 0
+	var typed_calls: int = 0
 	var refuse: GSResult = null
 	## Applies the write and then loses the answer.
 	var lose_answer: bool = false
 
 	func get_integration(_path: String, query: Dictionary) -> GSResult:
+		_note_typed(query)
 		await _wait()
 		if refuse != null:
 			return refuse
@@ -255,6 +257,7 @@ class FakeSite:
 		return GSResult.success({"ok": true, "saves": rows})
 
 	func post_integration(path: String, body: Dictionary) -> GSResult:
+		_note_typed(body)
 		await _wait()
 		if refuse != null:
 			return refuse
@@ -266,6 +269,11 @@ class FakeSite:
 			return http(409)
 		docs[id] = body["text"]
 		return http(502) if lose_answer else GSResult.success({"ok": true})
+
+	## The real client adds an integer to a copy, which a Dictionary[String, String] refuses.
+	func _note_typed(params: Dictionary) -> void:
+		if params.is_typed():
+			typed_calls += 1
 
 	func http(status: int) -> GSResult:
 		var error := GSError.make(GSError.CODE_HTTP, "http %d" % status)
@@ -318,6 +326,7 @@ func _cloud() -> void:
 	_check(slots.load_slot("auto").value["payload"]["gold"] == 6, "and it is there on the next join")
 	slots.delete("auto")
 	await cloud.flush("p1")
+	_check(site.typed_calls == 0, "every request can take the client's integer time stamp")
 	_check(not site.docs.has("p1|auto"), "a removed slot is removed from the site")
 	cloud.free()
 	var timed := _cloud_node(site, 0.1)
