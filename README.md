@@ -15,7 +15,8 @@ A save is a JSON payload wrapped in a small envelope (format, version, time, sha
 | Damaged saves set aside as `<slot>.sav.corrupt`, never deleted | Works |
 | Autosave and save on exit or pause (`GSSaveAutosave`) | Works |
 | Local file store on desktop, mobile and in the browser | Works |
-| Cloud store | You write a `GSSaveStore` over your own service |
+| Cloud saves for signed-in players, kept on the GameSpice site (`GSSaveCloud`) | Works from a game server; not from a player's own game |
+| Your own cloud | You write a `GSSaveStore` over your service |
 | Encryption | Not provided: the checksum catches damage and casual edits only |
 
 ## Install / Getting started
@@ -45,7 +46,37 @@ if not r.ok:
 var loaded := slots.load_slot("slot_1")          # value: {payload, version, saved_at, from_backup}
 ```
 
-Write a different `GSSaveStore` (`read`, `write`, `remove`, `exists`, `keys`) to save somewhere else, for example to GameSpice Cloud. `GSSaveStoreMemory` is there for tests and servers that never persist.
+Write a different `GSSaveStore` (`read`, `write`, `remove`, `exists`, `keys`) to save somewhere else. `GSSaveStoreMemory` is there for tests and servers that never persist.
+
+## Cloud saves
+
+`GSSaveCloud` keeps a signed-in player's saves on the GameSpice site, for your app. It runs on the game server. The server needs [GameSpice Auth](https://github.com/gamespice-platform/auth)'s backbone client, with a credential that has the `SAVES_READ` and `SAVES_WRITE` scopes.
+
+```gdscript
+var cloud := GSSaveCloud.new()
+add_child(cloud)
+
+# A player joined. `key` is the scoped_key the site gave for them; a guest has none.
+var opened := await cloud.open(key)
+if opened.ok:
+    var slots: GSSaveSlots = opened.value        # the same slots as above, with migrations and checksums
+    slots.save("main", {"gold": 120})
+
+await cloud.close(key)                           # they left: sends what is unsent
+await cloud.flush_all()                          # before the server quits
+```
+
+| Rule | Why |
+| --- | --- |
+| Only a server credential can read or write | The server decides what a player has earned; a player cannot edit their own save |
+| The credential picks the app | No request can name another app's saves |
+| Writes are sent every `cloud_flush_seconds` | A server that is killed can lose up to that much; `flush_all()` avoids it on a normal quit |
+| An outage is retried, a refusal is not | A refused save is tried again when the game next writes one; `failed` tells you about both |
+| Two servers, one player: the server they are on wins | `conflicted` hands you the copy that was replaced, so you can merge |
+
+A game on GameSpice Game does not need this code: override `_cloud_save_slot()` and `_cloud_save_loaded()` on the module.
+
+The site also limits the size of a save and the requests per player. Its administrator sets those limits; 0 is unlimited.
 
 ## Settings
 
@@ -65,6 +96,12 @@ Every number is a field on `GSSaveConfig`. A zero in a limit means unlimited. Ra
 | `autosave_seconds` | 0 | Interval for `GSSaveAutosave` while dirty; 0 saves only on flush, exit or pause. |
 | `save_on_exit` | true | `GSSaveAutosave` flushes when the game closes or is paused. |
 | `max_files` | 0 | Most files the file store holds; 0 is unlimited. |
+| `cloud_enabled` | true | Off, `GSSaveCloud` opens nobody. |
+| `cloud_flush_seconds` | 15 | How often changed saves are sent; 0 sends only on flush and close. |
+| `cloud_retry_seconds` | 5 | Wait after a failure; doubles each time. |
+| `cloud_retry_max_seconds` | 300 | Longest such wait; 0 is unlimited. |
+| `cloud_close_attempts` | 10 | Tries after a player left; 0 is unlimited. |
+| `cloud_quit_seconds` | 5 | Longest `flush_all()` waits; 0 waits until every save is sent or refused. |
 
 ## Slot tools and autosave
 
@@ -76,7 +113,8 @@ Every number is a field on `GSSaveConfig`. A zero in a limit means unlimited. Ra
 
 - Not game settings: GameSpice Settings holds options with scopes and server policy. A save holds a player's progress.
 - Not achievements, statistics or leaderboards: those are reported to the backbone by their own addons.
-- Not a cloud client: GameSpice Cloud delivers content. A cloud save is a `GSSaveStore` you write over your own service.
+- Not content delivery: that is GameSpice Cloud.
+- Not a cloud save for a player's own game: the site accepts saves from a game server only.
 - Not encryption. The checksum catches damage and casual edits, it does not stop a determined player. A server that cares keeps the state itself.
 
 ## Test

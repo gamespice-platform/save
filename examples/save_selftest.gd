@@ -3,8 +3,8 @@ extends Node
 ## gs-save's headless suite (res://examples/save_selftest.tscn).
 ## Counts sections run to their last line as well as checks, because a script error aborts a section and not the run.
 
-const EXPECTED_SECTIONS := 7
-const EXPECTED_CHECKS := 77
+const EXPECTED_SECTIONS := 10
+const EXPECTED_CHECKS := 103
 
 var _passed := 0
 var _failed := 0
@@ -20,6 +20,9 @@ func _ready() -> void:
 	_file_store()
 	_slot_tools()
 	_autosave()
+	await _cloud()
+	await _cloud_conflicts()
+	await _cloud_outage()
 	print("")
 	_check(_sections == EXPECTED_SECTIONS, "every section ran to its last line (%d of %d)" % [_sections, EXPECTED_SECTIONS])
 	_check(_passed + _failed == EXPECTED_CHECKS, "and the suite ran all %d of its checks (%d)" % [EXPECTED_CHECKS, _passed + _failed])
@@ -226,3 +229,161 @@ func _check(ok: bool, what: String, extra: String = "") -> void:
 	else:
 		_failed += 1
 		print("  FAIL  ", what, "  ", extra)
+
+
+## The site's saves API as the backbone client shows it: one frame per request, `if_sha256` checked, failures on demand.
+class FakeSite:
+	extends RefCounted
+	var docs: Dictionary[String, String] = {}
+	var calls: int = 0
+	var refuse: GSResult = null
+	## Applies the write and then loses the answer.
+	var lose_answer: bool = false
+
+	func get_integration(_path: String, query: Dictionary) -> GSResult:
+		await _wait()
+		if refuse != null:
+			return refuse
+		var who := "%s|" % query["player"]
+		if query.has("key"):
+			var id := who + str(query["key"])
+			return GSResult.success({"ok": true, "save": {"key": query["key"], "text": docs[id]} if docs.has(id) else null})
+		var rows: Array[Dictionary] = []
+		for id: String in docs:
+			if id.begins_with(who):
+				rows.append({"key": id.trim_prefix(who)})
+		return GSResult.success({"ok": true, "saves": rows})
+
+	func post_integration(path: String, body: Dictionary) -> GSResult:
+		await _wait()
+		if refuse != null:
+			return refuse
+		var id := "%s|%s" % [body["player"], body["key"]]
+		if path == GSSaveStoreCloud.DELETE_PATH:
+			return GSResult.success({"ok": true, "deleted": docs.erase(id)})
+		var held := docs[id].sha256_text() if docs.has(id) else ""
+		if body["if_sha256"] != held:
+			return http(409)
+		docs[id] = body["text"]
+		return http(502) if lose_answer else GSResult.success({"ok": true})
+
+	func http(status: int) -> GSResult:
+		var error := GSError.make(GSError.CODE_HTTP, "http %d" % status)
+		error.http_status = status
+		return GSResult.failure(error)
+
+	func _wait() -> void:
+		calls += 1
+		await (Engine.get_main_loop() as SceneTree).process_frame
+
+
+func _cloud_node(site: FakeSite, flush_seconds: float = 0.0) -> GSSaveCloud:
+	var cloud := GSSaveCloud.new()
+	cloud.config.cloud_flush_seconds = flush_seconds
+	cloud.config.cloud_retry_seconds = 0.1
+	cloud.client = site
+	add_child(cloud)
+	return cloud
+
+
+## Waits for [param done], for at most [param seconds].
+func _until(done: Callable, seconds: float = 10.0) -> bool:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not done.call() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	return done.call()
+
+
+func _cloud() -> void:
+	var site := FakeSite.new()
+	var cloud := _cloud_node(site)
+	_check(GSRegistry.get_service(GSSaveCloud.SERVICE) == cloud, "cloud saves register as a service")
+	_check((await cloud.open("")).code() == GSError.CODE_INVALID, "a guest has no cloud saves")
+	_check((await cloud.open("backbone:1")).code() == GSError.CODE_INVALID, "an account id is never sent as a player key")
+	_check(site.calls == 0, "and neither asked the site")
+	var opened := await cloud.open("p1")
+	_check(opened.ok and opened.value is GSSaveSlots, "a player's saves open")
+	var slots: GSSaveSlots = opened.value
+	_check(slots.load_slot("auto").code() == GSError.CODE_IO, "a new player has no save")
+	_check(slots.save("auto", {"gold": 5}).ok and site.docs.is_empty(), "a save waits for the flush")
+	_check((await cloud.flush("p1")).ok and site.docs.has("p1|auto"), "a flush sends it")
+	var before := site.calls
+	await cloud.flush("p1")
+	_check(site.calls == before, "a clean player costs no request")
+	await cloud.open("p2")
+	_check(cloud.slots_of("p2").load_slot("auto").code() == GSError.CODE_IO, "another player does not see it")
+	slots.save("auto", {"gold": 6})
+	_check((await cloud.close("p1")).ok and cloud.slots_of("p1") == null, "closing sends the rest and forgets the player")
+	slots = (await cloud.open("p1")).value
+	_check(slots.load_slot("auto").value["payload"]["gold"] == 6, "and it is there on the next join")
+	slots.delete("auto")
+	await cloud.flush("p1")
+	_check(not site.docs.has("p1|auto"), "a removed slot is removed from the site")
+	cloud.free()
+	var timed := _cloud_node(site, 0.1)
+	slots = (await timed.open("p3")).value
+	slots.save("auto", {"gold": 1})
+	_check(await _until(func() -> bool: return site.docs.has("p3|auto") and timed.unsent() == 0), "the interval sends it")
+	_check(not timed.is_processing(), "and the node idles again")
+	timed.config.cloud_enabled = false
+	_check((await timed.open("p4")).code() == GSError.CODE_STATE, "cloud_enabled off refuses to open")
+	timed.free()
+	_sections += 1
+
+
+func _cloud_conflicts() -> void:
+	var site := FakeSite.new()
+	var a := _cloud_node(site)
+	var b := _cloud_node(site)
+	var here: GSSaveSlots = (await a.open("p1")).value
+	var there: GSSaveSlots = (await b.open("p1")).value
+	var seen: Array[Dictionary] = []
+	a.conflicted.connect(func(_player: String, _slot: String, theirs: Dictionary, kept_ours: bool) -> void: seen.append({"theirs": theirs, "ours": kept_ours}))
+	there.save("auto", {"gold": 1})
+	await b.flush("p1")
+	here.save("auto", {"gold": 2})
+	_check((await a.flush("p1")).ok and seen.size() == 1 and seen[0]["ours"] and seen[0]["theirs"]["gold"] == 1, "the server the player is on wins, and is told what it replaced")
+	there.save("auto", {"gold": 3})
+	await b.flush("p1")
+	here.save("auto", {"gold": 4})
+	await a.close("p1")
+	_check(site.docs["p1|auto"] == there.store.read("auto").value and not seen[-1]["ours"], "a server the player has left gives way")
+	site.lose_answer = true
+	there.save("auto", {"gold": 7})
+	_check(not (await b.flush("p1")).ok, "a lost answer is a failure")
+	site.lose_answer = false
+	seen.clear()
+	b.conflicted.connect(func(_player: String, _slot: String, theirs: Dictionary, _ours: bool) -> void: seen.append(theirs))
+	_check((await b.flush("p1")).ok and seen.is_empty(), "and the retry sees its own write, not a conflict")
+	a.free()
+	b.free()
+	_sections += 1
+
+
+func _cloud_outage() -> void:
+	var site := FakeSite.new()
+	var cloud := _cloud_node(site, 0.1)
+	site.refuse = site.http(503)
+	_check(not (await cloud.open("p1")).ok and cloud.slots_of("p1") == null, "nothing opens while the site is down")
+	site.refuse = null
+	var slots: GSSaveSlots = (await cloud.open("p1")).value
+	site.refuse = site.http(503)
+	slots.save("auto", {"gold": 9})
+	_check(not (await cloud.close("p1")).ok, "a close during an outage fails")
+	site.refuse = null
+	_check(await _until(func() -> bool: return cloud.describe()["players"] == 0) and site.docs.has("p1|auto"), "and is retried until it is through")
+	slots = (await cloud.open("p1")).value
+	site.refuse = site.http(403)
+	slots.save("auto", {"gold": 10})
+	await cloud.flush("p1")
+	var before := site.calls
+	await get_tree().create_timer(0.5).timeout
+	_check(site.calls == before, "a refusal is not repeated")
+	site.refuse = null
+	slots.save("auto", {"gold": 11})
+	_check(await cloud.flush_all() == 0 and site.docs["p1|auto"] == slots.store.read("auto").value, "until the next write; flush_all waits for it")
+	site.refuse = site.http(503)
+	slots.save("auto", {"gold": 12})
+	_check(await cloud.flush_all() == 1, "a failed flush reports what is unsent and does not hold a quit")
+	cloud.free()
+	_sections += 1

@@ -3,3 +3,9 @@
 # autosave_seconds: 0       # 0 saves only on flush, exit or pause
 # save_on_exit: true
 # max_files: 0              # 0 is unlimited
+# cloud_enabled: true       # signed-in players' saves on the site, when the server has a credential
+# cloud_flush_seconds: 15   # 0 sends only on flush and when a player leaves
+# cloud_retry_seconds: 5    # doubles with each failure
+# cloud_retry_max_seconds: 300  # 0 is unlimited
+# cloud_close_attempts: 10  # tries after a player left; 0 is unlimited
+# cloud_quit_seconds: 5     # how long a quit waits for unsent saves; 0 waits until all are sent

@@ -39,6 +39,20 @@ const ADDON := "gs-save"
 ## Write to a temporary file and rename it over the target, so a crash never leaves half a save.
 @export var atomic_writes: bool = true
 
+@export_group("Cloud")
+## Whether [GSSaveCloud] may keep signed-in players' saves on the site. It also needs a backbone client with the saves scopes.
+@export var cloud_enabled: bool = true
+## Seconds between sending changed saves; 0 sends only on flush and when a player leaves.
+@export_range(0.0, 3600.0, 1.0) var cloud_flush_seconds: float = 15.0
+## The first wait after a failed send; it doubles with each failure.
+@export_range(0.0, 600.0, 1.0) var cloud_retry_seconds: float = 5.0
+## The longest wait between tries; 0 is unlimited.
+@export_range(0.0, 3600.0, 1.0) var cloud_retry_max_seconds: float = 300.0
+## Tries for a player who has left before their unsent saves are dropped; 0 is unlimited.
+@export_range(0, 100, 1) var cloud_close_attempts: int = 10
+## The longest [method GSSaveCloud.flush_all] holds up a quit; 0 waits until everything is sent.
+@export_range(0.0, 120.0, 1.0) var cloud_quit_seconds: float = 5.0
+
 
 func env_prefix() -> String:
 	return "GS_SAVE_"
@@ -55,6 +69,8 @@ func validate() -> GSResult:
 		return GSResult.fail(GSError.CODE_INVALID, "save limits cannot be negative (0 is unlimited)")
 	if max_files < 0 or autosave_seconds < 0.0:
 		return GSResult.fail(GSError.CODE_INVALID, "save max_files and autosave_seconds cannot be negative (0 is off or unlimited)")
+	if minf(minf(cloud_flush_seconds, cloud_retry_seconds), minf(cloud_retry_max_seconds, cloud_quit_seconds)) < 0.0 or cloud_close_attempts < 0:
+		return GSResult.fail(GSError.CODE_INVALID, "save cloud settings cannot be negative (0 is off or unlimited)")
 	if directory.is_empty():
 		return GSResult.fail(GSError.CODE_INVALID, "save directory is empty")
 	return GSResult.success(self)
