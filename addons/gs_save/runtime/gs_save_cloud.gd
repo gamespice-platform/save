@@ -68,6 +68,7 @@ func open(player: String) -> GSResult:
 	if _seats.has(player):
 		return _reopen(player)
 	var store := GSSaveStoreCloud.new(player, client)
+	store.current_version = config.current_version
 	var got := await store.fetch()
 	if not got.ok:
 		return got

@@ -16,6 +16,8 @@ signal _push_ended
 var player: String = ""
 ## `post_integration(path, body)` and `get_integration(path, query)`, both awaited: GameSpice Auth's backbone client.
 var client: Object = null
+## The save version this build writes. A site copy above it wins every conflict, because this build cannot read what it would replace. 0 = no check.
+var current_version: int = 0
 
 ## key -> sha256 of the copy on the site; a key it has none of is absent.
 var _remote: Dictionary[String, String] = {}
@@ -70,7 +72,7 @@ func fetch() -> GSResult:
 	return GSResult.success(null)
 
 
-## Sends every change. [param keep_ours] settles a conflict: true overwrites the site's newer copy (the player is here now), false gives way to it (they left, and play on elsewhere). Stops at the first failure and keeps the rest for the next call.
+## Sends every change. [param keep_ours] settles a conflict: true overwrites the site's later copy (the player is here now), unless a newer build wrote it, false gives way to it (they left, and play on elsewhere). Stops at the first failure and keeps the rest for the next call.
 func push(keep_ours: bool = true) -> GSResult:
 	while _pushing:
 		await _push_ended
@@ -125,12 +127,17 @@ func _settle(key: String, text: String, keep_ours: bool) -> GSResult:
 		if theirs == text:
 			# Our own write, whose answer was lost on the way back.
 			return GSResult.success(null)
-		conflicted.emit(key, theirs, keep_ours)
-		if not keep_ours:
+		var keep := keep_ours and not _is_newer(theirs)
+		conflicted.emit(key, theirs, keep)
+		if not keep:
 			_data[key] = theirs
 			_dirty.erase(key)
 			return GSResult.success(null)
 	return await _post_text(key, text)
+
+
+func _is_newer(text: String) -> bool:
+	return current_version > 0 and GSSaveDocument.version_of(text) > current_version
 
 
 ## The site's row for [param key], or null when there is none; its hash becomes the one the next write is checked against.

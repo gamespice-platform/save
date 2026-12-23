@@ -41,16 +41,21 @@ func slots() -> PackedStringArray:
 	return out
 
 
+## Fails with CODE_VERSION, and writes nothing, over a save from a newer build; [method delete] it first to start again.
 func save(slot: String, payload: Dictionary, saved_at: int = 0) -> GSResult:
 	var gate := _gate(slot)
 	if not gate.ok:
 		return gate
+	var newer := _refuse_newer(slot)
+	if not newer.ok:
+		return newer
 	if config.max_slots > 0 and not store.exists(slot) and slots().size() >= config.max_slots:
 		return GSResult.fail(GSError.CODE_QUOTA, "already %d slots, max_slots is %d" % [slots().size(), config.max_slots])
 	var enc := GSSaveDocument.encode(payload, config.current_version, config, saved_at)
 	if not enc.ok:
 		return enc
-	if config.keep_backup and store.exists(slot):
+	# A newer build's backup may be the only copy of its progress, so it is not replaced either.
+	if config.keep_backup and store.exists(slot) and _refuse_newer(slot + BACKUP).ok:
 		var old := store.read(slot)
 		if old.ok:
 			var kept := store.write(slot + BACKUP, old.value)
@@ -62,7 +67,7 @@ func save(slot: String, payload: Dictionary, saved_at: int = 0) -> GSResult:
 	return written
 
 
-## The payload of [param slot], migrated to the current version. A damaged newest copy falls back to the backup; the result's value is {payload, version, saved_at, from_backup}.
+## The payload of [param slot], migrated to the current version. A damaged newest copy falls back to the backup; the result's value is {payload, version, saved_at, from_backup}. A save from a newer build is not damaged: it fails with CODE_VERSION and stays where it is.
 func load_slot(slot: String) -> GSResult:
 	var gate := _gate(slot)
 	if not gate.ok:
@@ -72,6 +77,9 @@ func load_slot(slot: String) -> GSResult:
 		first.value["from_backup"] = false
 		loaded.emit(slot, false)
 		return first
+	var newer := _refuse_newer(slot)
+	if not newer.ok:
+		return newer
 	if config.keep_backup and store.exists(slot + BACKUP):
 		var second := _load_key(slot + BACKUP)
 		if second.ok:
@@ -102,7 +110,7 @@ func info(slot: String) -> GSResult:
 	})
 
 
-## Copies [param from] over [param to] byte for byte (no migration, checksum untouched). Refuses to overwrite unless [param overwrite].
+## Copies [param from] over [param to] byte for byte (no migration, checksum untouched). Refuses to overwrite unless [param overwrite], and never overwrites a save from a newer build.
 func copy_slot(from: String, to: String, overwrite: bool = false) -> GSResult:
 	var a := _gate(from)
 	if not a.ok:
@@ -112,6 +120,9 @@ func copy_slot(from: String, to: String, overwrite: bool = false) -> GSResult:
 		return b
 	if store.exists(to) and not overwrite:
 		return GSResult.fail(GSError.CODE_STATE, "slot '%s' already exists" % to)
+	var newer := _refuse_newer(to)
+	if not newer.ok:
+		return newer
 	var raw := store.read(from)
 	if not raw.ok:
 		return raw
@@ -120,11 +131,15 @@ func copy_slot(from: String, to: String, overwrite: bool = false) -> GSResult:
 	return store.write(to, raw.value)
 
 
-## Makes the backup the current copy again (the player's "undo the last save"). Fails when there is no backup.
+## Makes the backup the current copy again (the player's "undo the last save"). Fails when there is no backup, or when either copy is from a newer build.
 func restore_backup(slot: String) -> GSResult:
 	var gate := _gate(slot)
 	if not gate.ok:
 		return gate
+	for key: String in [slot, slot + BACKUP]:
+		var newer := _refuse_newer(key)
+		if not newer.ok:
+			return newer
 	var raw := store.read(slot + BACKUP)
 	if not raw.ok:
 		return raw
@@ -145,6 +160,17 @@ func _gate(slot: String) -> GSResult:
 	if not valid_id(slot):
 		return GSResult.fail(GSError.CODE_INVALID, "slot id '%s' is not 1-64 of a-z 0-9 _ -" % slot)
 	return GSResult.success(null)
+
+
+## Fails with CODE_VERSION when [param key] holds a save this build is too old to read.
+func _refuse_newer(key: String) -> GSResult:
+	if not store.exists(key):
+		return GSResult.success(null)
+	var raw := store.read(key)
+	var version := GSSaveDocument.version_of(raw.value) if raw.ok else 0
+	if version <= config.current_version:
+		return GSResult.success(null)
+	return GSResult.fail(GSError.CODE_VERSION, "'%s' is version %d, newer than this build's %d" % [key, version, config.current_version])  # perf-lint: allow string_build built only when a save is refused
 
 
 func _load_key(key: String) -> GSResult:

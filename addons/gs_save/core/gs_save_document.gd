@@ -39,6 +39,18 @@ static func decode(text: String, cfg: GSSaveConfig) -> GSResult:
 	return GSResult.success({"version": int(doc["version"]), "saved_at": int(doc.get("saved_at", 0)), "payload": payload})
 
 
+## The version [param text] says it was written at, or 0 when it is not a GameSpice save. Nothing else is verified: a newer build may have changed the rest of the envelope.
+static func version_of(text: String) -> int:
+	var json := JSON.new()
+	if json.parse(text) != OK or not (json.data is Dictionary):
+		return 0
+	var doc: Dictionary = json.data  # perf-lint: allow untyped_array the text can hold any JSON object
+	var version: Variant = doc.get("version")
+	if not (doc.get("format") is String) or doc["format"] != FORMAT or not (version is float or version is int):
+		return 0
+	return int(version)
+
+
 ## sha256 of the payload with keys sorted. The payload is first round-tripped through JSON so that 10 and 10.0, which a reload cannot tell apart, digest the same.
 static func digest(payload: Dictionary) -> String:
 	var canonical: Variant = JSON.parse_string(JSON.stringify(payload, "", true))

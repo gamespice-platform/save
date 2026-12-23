@@ -3,8 +3,8 @@ extends Node
 ## gs-save's headless suite (res://examples/save_selftest.tscn).
 ## Counts sections run to their last line as well as checks, because a script error aborts a section and not the run.
 
-const EXPECTED_SECTIONS := 10
-const EXPECTED_CHECKS := 104
+const EXPECTED_SECTIONS := 12
+const EXPECTED_CHECKS := 117
 
 var _passed := 0
 var _failed := 0
@@ -20,9 +20,11 @@ func _ready() -> void:
 	_file_store()
 	_slot_tools()
 	_autosave()
+	_newer_build()
 	await _cloud()
 	await _cloud_conflicts()
 	await _cloud_outage()
+	await _cloud_newer_build()
 	print("")
 	_check(_sections == EXPECTED_SECTIONS, "every section ran to its last line (%d of %d)" % [_sections, EXPECTED_SECTIONS])
 	_check(_passed + _failed == EXPECTED_CHECKS, "and the suite ran all %d of its checks (%d)" % [EXPECTED_CHECKS, _passed + _failed])
@@ -219,6 +221,55 @@ func _autosave() -> void:
 	_check(bad.flush().code() == GSError.CODE_STATE, "an unwired autosave fails loudly")
 	a.free()
 	bad.free()
+	_sections += 1
+
+
+func _newer_build() -> void:
+	var c := GSSaveConfig.new()
+	c.current_version = 2
+	var m := GSSaveStoreMemory.new()
+	var s := GSSaveSlots.new(m, c)
+	var damaged: Array[String] = []
+	s.damaged.connect(func(slot: String, _reason: String) -> void: damaged.append(slot))
+	var newer: String = GSSaveDocument.encode({"lvl": 50}, 3, c).value
+	_check(GSSaveDocument.version_of(newer) == 3 and GSSaveDocument.version_of("[]") == 0 and GSSaveDocument.version_of("{\"version\":9}") == 0, "version_of reads only a GameSpice save")
+	s.save("a", {"lvl": 1})
+	s.save("a", {"lvl": 2})
+	var backup: String = m.read("a.bak").value
+	m.write("a", newer)
+	_check(s.load_slot("a").code() == GSError.CODE_VERSION, "a newer build's save is refused, not replaced by the older backup")
+	_check(m.read("a").value == newer and damaged.is_empty() and not m.exists("a.corrupt"), "and is neither set aside nor called damaged")
+	_check(s.save("a", {"lvl": 1}).code() == GSError.CODE_VERSION, "save refuses to write over it")
+	s.save("b", {"lvl": 1})
+	_check(s.copy_slot("b", "a", true).code() == GSError.CODE_VERSION and s.restore_backup("a").code() == GSError.CODE_VERSION, "so do copy_slot and restore_backup")
+	_check(m.read("a").value == newer and m.read("a.bak").value == backup, "and both copies are as they were")
+	m.write("b.bak", newer)
+	_check(s.save("b", {"lvl": 2}).ok and m.read("b.bak").value == newer, "a newer build's backup is not replaced by a save")
+	_check(s.restore_backup("b").code() == GSError.CODE_VERSION and s.load_slot("b").value["payload"]["lvl"] == 2, "nor restored over a save this build can read")
+	_check(s.delete("a").ok and s.save("a", {"lvl": 1}).ok, "deleting it is still allowed, and frees the slot")
+	_sections += 1
+
+
+func _cloud_newer_build() -> void:
+	var site := FakeSite.new()
+	var cloud := _cloud_node(site)
+	cloud.config.current_version = 2
+	var newer: String = GSSaveDocument.encode({"gold": 500}, 3, cloud.config).value
+	site.docs["p1|auto"] = newer
+	var slots: GSSaveSlots = (await cloud.open("p1")).value
+	_check(slots.load_slot("auto").code() == GSError.CODE_VERSION and slots.save("auto", {"gold": 1}).code() == GSError.CODE_VERSION, "an older server neither reads nor writes over a newer build's cloud save")
+	await cloud.close("p1")
+	_check(site.docs == {"p1|auto": newer}, "and the site's copy is unchanged after the player leaves")
+	slots = (await cloud.open("p2")).value
+	slots.save("auto", {"gold": 1})
+	await cloud.flush("p2")
+	site.docs["p2|auto"] = newer
+	slots.save("auto", {"gold": 2})
+	var kept: Array[bool] = []
+	cloud.conflicted.connect(func(_player: String, _slot: String, _theirs: Dictionary, kept_ours: bool) -> void: kept.append(kept_ours))
+	_check((await cloud.flush("p2")).ok and site.docs["p2|auto"] == newer and kept == [false], "in a conflict the newer build's copy wins, even with the player here")
+	_check(slots.save("auto", {"gold": 3}).code() == GSError.CODE_VERSION and cloud.unsent() == 0, "and later saves are refused")
+	cloud.free()
 	_sections += 1
 
 

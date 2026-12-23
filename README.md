@@ -73,6 +73,7 @@ await cloud.flush_all()                          # before the server quits
 | Writes are sent every `cloud_flush_seconds` | A server that is killed can lose up to that much; `flush_all()` avoids it on a normal quit |
 | An outage is retried, a refusal is not | A refused save is tried again when the game next writes one; `failed` tells you about both |
 | Two servers, one player: the server they are on wins | `conflicted` hands you the copy that was replaced, so you can merge |
+| A save from a newer build always stays | An older server cannot load it or save over it (`CODE_VERSION`), and it wins a conflict |
 
 A game on GameSpice Game does not need this code: override `_cloud_save_slot()` and `_cloud_save_loaded()` on the module.
 
@@ -106,6 +107,8 @@ Every number is a field on `GSSaveConfig`. A zero in a limit means unlimited. Ra
 ## Slot tools and autosave
 
 `slots.info(slot)` reads the version, time and size without migrating. `copy_slot(from, to, overwrite)` duplicates a slot, `restore_backup(slot)` is the player's undo for the last save. `GSSaveSlots` emits `saved`, `loaded` and `damaged`.
+
+A slot whose version is above `current_version` was written by a newer build. `load_slot`, `save`, `copy_slot` onto it and `restore_backup` fail with `CODE_VERSION` and leave it alone; only `delete` removes it. Tell the player to update.
 
 `GSSaveAutosave` is a node: call `setup(slots, "auto", provider)`, then `mark_dirty()` whenever something worth saving changed. It writes every `autosave_seconds` while dirty and on close or pause, and does not process at all while clean. `GSSaveStoreFile` rejects keys that are not plain file names, writes through the shared atomic writer (with the browser flush), and offers `set_aside(key)`.
 
