@@ -1,5 +1,5 @@
 class_name GSSaveAutosave
-extends Node
+extends GSSimSaveAutosaveNode
 
 ## Keeps one slot written without the game thinking about it. The game calls [method mark_dirty] when something worth saving changed; the node writes the payload that [member provider] returns every [member GSSaveConfig.autosave_seconds] while dirty, and once more when the game closes or is paused. A clean document is never rewritten, so an idle player costs nothing: while clean the node does not process at all.
 
@@ -52,13 +52,6 @@ func flush() -> GSResult:
 	else:
 		failed.emit(slot, r)
 	return r
-
-
-func _process(delta: float) -> void:
-	_since += delta
-	if _since >= slots.config.autosave_seconds:
-		_since = 0.0
-		flush()
 
 
 func _notification(what: int) -> void:

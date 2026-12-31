@@ -1,5 +1,5 @@
 class_name GSSaveCloud
-extends Node
+extends GSSimSaveCloudNode
 
 ## Cloud saves for a game server: a signed-in player's saves, kept on the GameSpice site for this app. [method open] a player when they join, use the [GSSaveSlots] it gives, [method close] them when they leave. Writes are sent every [member GSSaveConfig.cloud_flush_seconds] and retried through an outage.
 ##
@@ -218,12 +218,6 @@ func _on_conflicted(key: String, theirs: String, kept_ours: bool, player: String
 func _wake(delay: float) -> void:
 	_wait = maxf(delay, 0.1)
 	set_process(true)
-
-
-func _process(delta: float) -> void:
-	_wait -= delta
-	if _wait <= 0.0 and not _busy:
-		_send_due()
 
 
 func _send_due() -> void:
