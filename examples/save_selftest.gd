@@ -212,9 +212,9 @@ func _autosave() -> void:
 	s.config.autosave_seconds = 5.0
 	a.mark_dirty()
 	_check(a.is_processing(), "an interval starts processing")
-	a._process(2.0)
+	a.step_frame(2.0)
 	_check(a.is_dirty(), "not yet due")
-	a._process(3.5)
+	a.step_frame(3.5)
 	_check(not a.is_dirty() and not a.is_processing(), "due: written, then idle again")
 	var bad := GSSaveAutosave.new()
 	bad.mark_dirty()
