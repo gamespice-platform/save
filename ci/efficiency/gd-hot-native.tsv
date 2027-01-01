@@ -9,12 +9,10 @@ addons/gs_save/core/gs_save_document.gd::version_of::hot_gdscript	8
 addons/gs_save/core/gs_save_migrations.gd::add::hot_gdscript	4
 addons/gs_save/core/gs_save_migrations.gd::has_step::hot_gdscript	1
 addons/gs_save/core/gs_save_migrations.gd::upgrade::hot_gdscript	13
-addons/gs_save/runtime/gs_save_autosave.gd::_process::hot_gdscript	4
 addons/gs_save/runtime/gs_save_autosave.gd::flush::hot_gdscript	12
 addons/gs_save/runtime/gs_save_autosave.gd::is_dirty::hot_gdscript	1
 addons/gs_save/runtime/gs_save_autosave.gd::mark_dirty::hot_gdscript	5
 addons/gs_save/runtime/gs_save_cloud.gd::_flush_one::hot_gdscript	2
-addons/gs_save/runtime/gs_save_cloud.gd::_process::hot_gdscript	3
 addons/gs_save/runtime/gs_save_cloud.gd::_push::hot_gdscript	9
 addons/gs_save/runtime/gs_save_cloud.gd::_reopen::hot_gdscript	4
 addons/gs_save/runtime/gs_save_cloud.gd::_retry_delay::hot_gdscript	4
