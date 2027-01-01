@@ -27,6 +27,7 @@ func _init(p_directory: String = "user://saves", p_atomic: bool = true) -> void:
 
 
 ## A key is 1 to 96 of a-z, 0-9, underscore, dash and dot, and does not start with a dot.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func valid_key(key: String) -> bool:
 	if key.is_empty() or key.length() > 96 or key.begins_with("."):
 		return false
@@ -37,24 +38,29 @@ static func valid_key(key: String) -> bool:
 
 
 ## The path a key lives at, without checking the key.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func path_for(key: String) -> String:
 	return directory.path_join(key + suffix)
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _path(key: String) -> String:
 	return directory.path_join(key + suffix)
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _usable(key: String) -> bool:
 	return valid_key(key) if key_check.is_null() else bool(key_check.call(key))
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _gate(key: String) -> GSResult:
 	if not _usable(key):
 		return GSResult.fail(GSError.CODE_INVALID, "'%s' is not a usable save key (a-z 0-9 _ - . , no leading dot)" % key if key_check.is_null() else "'%s' is not a usable key" % key)
 	return GSResult.success(null)
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func read(key: String) -> GSResult:
 	var gate := _gate(key)
 	if not gate.ok:
@@ -67,6 +73,7 @@ func read(key: String) -> GSResult:
 	return GSResult.success(f.get_as_text())
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func write(key: String, text: String) -> GSResult:
 	var gate := _gate(key)
 	if not gate.ok:
@@ -96,6 +103,7 @@ func exists(key: String) -> bool:
 	return _usable(key) and FileAccess.file_exists(_path(key))
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func keys() -> PackedStringArray:
 	var out := PackedStringArray()
 	if not DirAccess.dir_exists_absolute(directory):

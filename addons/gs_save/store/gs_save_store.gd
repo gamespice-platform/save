@@ -5,6 +5,7 @@ extends RefCounted
 
 
 ## The text under [param key]; fails with CODE_IO when there is none.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func read(_key: String) -> GSResult:
 	return GSResult.fail(GSError.CODE_UNSUPPORTED, "store does not implement read")
 

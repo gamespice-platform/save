@@ -6,6 +6,7 @@ extends GSSaveStore
 var _data: Dictionary = {}
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func read(key: String) -> GSResult:
 	if not _data.has(key):
 		return GSResult.fail(GSError.CODE_IO, "no save under '%s'" % key)

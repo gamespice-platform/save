@@ -53,6 +53,7 @@ static func version_of(text: String) -> int:
 
 
 ## sha256 of the payload with keys sorted. The payload is first round-tripped through JSON so that 10 and 10.0, which a reload cannot tell apart, digest the same.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func digest(payload: Dictionary) -> String:
 	var canonical: Variant = JSON.parse_string(JSON.stringify(payload, "", true))
 	return GSHash.sha256_text(JSON.stringify(canonical, "", true))
