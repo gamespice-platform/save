@@ -18,6 +18,7 @@ static func encode(payload: Dictionary, version: int, cfg: GSSaveConfig, saved_a
 
 
 ## Parse and verify [param text]. The result's value is {version, saved_at, payload}. A checksum that is present is always checked; one that is missing fails when the config asks for checksums.
+# hot-script: rules runs once at load or setup: a slot or a conflict document is loaded. Per-tick work here: WRITE IT IN RUST.
 static func decode(text: String, cfg: GSSaveConfig) -> GSResult:
 	if cfg.max_bytes > 0 and text.to_utf8_buffer().size() > cfg.max_bytes:
 		return GSResult.fail(GSError.CODE_QUOTA, "save is over max_bytes %d" % cfg.max_bytes)
