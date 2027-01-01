@@ -2,7 +2,6 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_save/core/gs_save_config.gd::cli_prefix::hot_gdscript	1
 addons/gs_save/core/gs_save_config.gd::env_prefix::hot_gdscript	1
-addons/gs_save/core/gs_save_document.gd::decode::hot_gdscript	18
 addons/gs_save/core/gs_save_document.gd::digest::hot_gdscript	2
 addons/gs_save/core/gs_save_document.gd::encode::hot_gdscript	7
 addons/gs_save/core/gs_save_document.gd::version_of::hot_gdscript	8
