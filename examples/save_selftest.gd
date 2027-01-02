@@ -112,6 +112,8 @@ func _slots() -> void:
 	_check(fb.ok and fb.value["payload"]["lvl"] == 1 and fb.value["from_backup"], "a damaged save falls back to the backup")
 	s.store.write("one.bak", "corrupt")
 	_check(not s.load_slot("one").ok, "both damaged is an error")
+	# The damaged "one" was set aside and no longer counts as a slot.
+	s.save("one", {"lvl": 3})
 	c.max_slots = 2
 	s.save("two", {})
 	_check(s.save("three", {}).code() == GSError.CODE_QUOTA, "max_slots refuses a new slot")
