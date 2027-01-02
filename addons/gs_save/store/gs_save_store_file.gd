@@ -27,14 +27,8 @@ func _init(p_directory: String = "user://saves", p_atomic: bool = true) -> void:
 
 
 ## A key is 1 to 96 of a-z, 0-9, underscore, dash and dot, and does not start with a dot.
-# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func valid_key(key: String) -> bool:
-	if key.is_empty() or key.length() > 96 or key.begins_with("."):
-		return false
-	for c in key:
-		if not (c >= "a" and c <= "z" or c >= "0" and c <= "9" or c == "_" or c == "-" or c == "."):
-			return false
-	return true
+	return GSSimSave.valid_key(key)
 
 
 ## The path a key lives at, without checking the key.
@@ -103,15 +97,8 @@ func exists(key: String) -> bool:
 	return _usable(key) and FileAccess.file_exists(_path(key))
 
 
-# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func keys() -> PackedStringArray:
-	var out := PackedStringArray()
-	if not DirAccess.dir_exists_absolute(directory):
-		return out
-	for f in DirAccess.get_files_at(directory):
-		if f.ends_with(suffix):
-			out.append(f.trim_suffix(suffix))
-	return out
+	return GSSimSave.keys(directory, suffix)
 
 
 ## Moves an unreadable save to `<key>.sav.corrupt` (or the [member suffix] and [member aside_suffix] set) so it stays on disk for a person to recover and the slot can be written again. Fails when there is nothing to move.

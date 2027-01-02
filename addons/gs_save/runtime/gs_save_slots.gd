@@ -23,14 +23,8 @@ func _init(p_store: GSSaveStore, p_config: GSSaveConfig = null) -> void:
 
 
 ## A slot id is 1 to 64 of a-z, 0-9, underscore and dash, so it is safe as a file name everywhere.
-# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func valid_id(slot: String) -> bool:
-	if slot.is_empty() or slot.length() > 64:
-		return false
-	for c in slot:
-		if not (c >= "a" and c <= "z" or c >= "0" and c <= "9" or c == "_" or c == "-"):
-			return false
-	return true
+	return GSSimSave.valid_id(slot)
 
 
 func slots() -> PackedStringArray:
