@@ -28,3 +28,14 @@ func keys() -> PackedStringArray:
 ## Keeps an unreadable entry for a person to recover and frees its key; the value is where it went. Stores that cannot do this say so.
 func set_aside(_key: String) -> GSResult:
 	return GSResult.fail(GSError.CODE_UNSUPPORTED, "store does not implement set_aside")
+
+
+## [param base], numbered from 2 until [param taken] says it is free: an earlier set-aside
+## copy is somebody's progress too.
+static func make_free_name(base: String, taken: Callable) -> String:
+	var name := base
+	var count := 1
+	while taken.call(name):
+		count += 1
+		name = "%s.%d" % [base, count]
+	return name

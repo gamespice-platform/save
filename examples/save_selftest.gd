@@ -3,8 +3,8 @@ extends Node
 ## gs-save's headless suite (res://examples/save_selftest.tscn).
 ## Counts sections run to their last line as well as checks, because a script error aborts a section and not the run.
 
-const EXPECTED_SECTIONS := 12
-const EXPECTED_CHECKS := 117
+const EXPECTED_SECTIONS := 14
+const EXPECTED_CHECKS := 126
 
 var _passed := 0
 var _failed := 0
@@ -25,6 +25,8 @@ func _ready() -> void:
 	await _cloud_conflicts()
 	await _cloud_outage()
 	await _cloud_newer_build()
+	_damage_only()
+	await _cloud_refused_key()
 	print("")
 	_check(_sections == EXPECTED_SECTIONS, "every section ran to its last line (%d of %d)" % [_sections, EXPECTED_SECTIONS])
 	_check(_passed + _failed == EXPECTED_CHECKS, "and the suite ran all %d of its checks (%d)" % [EXPECTED_CHECKS, _passed + _failed])
@@ -273,6 +275,54 @@ func _cloud_newer_build() -> void:
 	_sections += 1
 
 
+func _damage_only() -> void:
+	var c := GSSaveConfig.new()
+	var store := GSSaveStoreMemory.new()
+	var saves := GSSaveSlots.new(store, c)
+	saves.save("one", {"hp": 1})
+	c.current_version = 2
+	_check(not saves.load_slot("one").ok and store.exists("one"), "a missing migration leaves the save where it is")
+	c.max_bytes = 4
+	_check(not saves.load_slot("one").ok and store.exists("one"), "so does a lowered max_bytes")
+	c.max_bytes = 0
+	store.write("two", "junk")
+	saves.load_slot("two")
+	store.write("two", "more junk")
+	saves.load_slot("two")
+	_check(store.read("two.corrupt").value == "junk" and store.read("two.corrupt.2").value == "more junk", "a second set-aside keeps the first")
+	_check(saves.slots() == PackedStringArray(["one"]), "set-aside copies are not slots")
+	var files := GSSaveStoreFile.new("user://save_aside_test")
+	for text: String in ["first", "second"]:
+		files.write("s", text)
+		files.set_aside("s")
+	var kept := DirAccess.get_files_at("user://save_aside_test")
+	_check(kept.size() >= 2, "the file store keeps both set-aside files", str(kept))
+	for f in kept:
+		DirAccess.remove_absolute("user://save_aside_test".path_join(f))
+	_sections += 1
+
+
+func _cloud_refused_key() -> void:
+	var site := FakeSite.new()
+	var store := GSSaveStoreCloud.new("p", site)
+	site.refuse_key = "big"
+	store.write("big", "x")
+	store.write("small", "y")
+	var pushed := await store.push()
+	_check(not pushed.ok and pushed.error.http_status == 413, "a refused slot is still reported")
+	_check(site.docs.has("p|small"), "and does not hold up the slots after it")
+	site.refuse_key = ""
+	await store.push()
+	store.remove("small")
+	site.docs["p|small"] = "theirs"
+	await store.push(false)
+	_check(site.docs.get("p|small") == "theirs" and store.read("small").value == "theirs", "a delete gives way to a later save from elsewhere")
+	store.remove("small")
+	await store.push()
+	_check(not site.docs.has("p|small"), "and removes a copy it has seen")
+	_sections += 1
+
+
 func _check(ok: bool, what: String, extra: String = "") -> void:
 	if ok:
 		_passed += 1
@@ -289,6 +339,8 @@ class FakeSite:
 	var calls: int = 0
 	var typed_calls: int = 0
 	var refuse: GSResult = null
+	## Writes of this key are refused as too large.
+	var refuse_key: String = ""
 	## Applies the write and then loses the answer.
 	var lose_answer: bool = false
 
@@ -312,6 +364,8 @@ class FakeSite:
 		await _wait()
 		if refuse != null:
 			return refuse
+		if body["key"] == refuse_key:
+			return http(413)
 		var id := "%s|%s" % [body["player"], body["key"]]
 		if path == GSSaveStoreCloud.DELETE_PATH:
 			return GSResult.success({"ok": true, "deleted": docs.erase(id)})
