@@ -72,19 +72,32 @@ func fetch() -> GSResult:
 	return GSResult.success(null)
 
 
-## Sends every change. [param keep_ours] settles a conflict: true overwrites the site's later copy (the player is here now), unless a newer build wrote it, false gives way to it (they left, and play on elsewhere). Stops at the first failure and keeps the rest for the next call.
+## Sends every change. [param keep_ours] settles a conflict: true overwrites the site's later copy (the player is here now), unless a newer build wrote it, false gives way to it (they left, and play on elsewhere). A key the site refuses for good does not hold up the others; any other failure stops the round. Unsent keys stay for the next call, and the first refusal is returned.
 func push(keep_ours: bool = true) -> GSResult:
 	while _pushing:
 		await _push_ended
 	_pushing = true
 	var res := GSResult.success(null)
 	for key: String in _dirty.keys():
-		res = await _push_key(key, keep_ours)
-		if not res.ok:
+		var sent := await _push_key(key, keep_ours)
+		if sent.ok:
+			continue
+		if not _refuses_key(sent):
+			res = sent
 			break
+		if res.ok:
+			res = sent
 	_pushing = false
 	_push_ended.emit()
 	return res
+
+
+## Whether the site turned down this one document (too large, bad key), as opposed to
+## the credential, the rate or the connection.
+# hot-script: rules read once per refused upload
+static func _refuses_key(res: GSResult) -> bool:
+	var status := res.error.http_status
+	return status >= 400 and status < 500 and status not in [401, 403, 408, HTTP_CONFLICT, 429]
 
 
 func _mark(key: String) -> void:
@@ -94,6 +107,9 @@ func _mark(key: String) -> void:
 
 func _push_key(key: String, keep_ours: bool) -> GSResult:
 	if not _data.has(key):
+		var held := await _check_delete(key, keep_ours)
+		if not held.ok or held.value == true:
+			return held
 		var gone := await _send(DELETE_PATH, {"player": player, "key": key})
 		if gone.ok:
 			_remote.erase(key)
@@ -108,6 +124,29 @@ func _push_key(key: String, keep_ours: bool) -> GSResult:
 	if res.ok and _data.get(key) == text:
 		_dirty.erase(key)
 	return res
+
+
+## The delete has no precondition on the site, so the copy there is read first. One that
+## was saved elsewhere since gives way to the delete on the same terms as a write does;
+## the value is true when it is kept instead.
+# hot-script: rules once per deleted slot, around two requests
+func _check_delete(key: String, keep_ours: bool) -> GSResult:
+	if not _remote.has(key):
+		return GSResult.success(false)
+	var seen := _remote[key]
+	var got := await _read_remote(key)
+	if not got.ok:
+		return got
+	if got.value == null or _remote[key] == seen:
+		return GSResult.success(false)
+	var theirs := str(got.value["text"])  # perf-lint: allow string_build once per conflicting delete
+	var keep := keep_ours and not _is_newer(theirs)
+	conflicted.emit(key, theirs, keep)
+	if keep:
+		return GSResult.success(false)
+	_data[key] = theirs
+	_dirty.erase(key)
+	return GSResult.success(true)
 
 
 func _post_text(key: String, text: String) -> GSResult:

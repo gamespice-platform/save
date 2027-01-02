@@ -9,7 +9,7 @@ const BACKUP := ".bak"
 signal saved(slot: String, bytes: int)
 ## A slot was read; [param from_backup] says the newest copy was damaged.
 signal loaded(slot: String, from_backup: bool)
-## Both copies of a slot were damaged and the newest was set aside (when the store can).
+## Both copies of a slot could not be read and the newest, being damaged, was set aside (when the store can).
 signal damaged(slot: String, reason: String)
 
 var config: GSSaveConfig
@@ -36,7 +36,8 @@ static func valid_id(slot: String) -> bool:
 func slots() -> PackedStringArray:
 	var out := PackedStringArray()
 	for k in store.keys():
-		if not k.ends_with(BACKUP):
+		# Backups and set-aside copies carry a dot, which no slot id has.
+		if valid_id(k):
 			out.append(k)
 	out.sort()
 	return out
@@ -87,7 +88,7 @@ func load_slot(slot: String) -> GSResult:
 			second.value["from_backup"] = true
 			loaded.emit(slot, true)
 			return second
-	if config.set_aside_damaged and first.code() != GSError.CODE_IO and store.exists(slot):
+	if config.set_aside_damaged and _load_found_damage(slot):
 		store.set_aside(slot)
 		damaged.emit(slot, str(first.error))
 	return first
@@ -162,6 +163,16 @@ func _gate(slot: String) -> GSResult:
 	if not valid_id(slot):
 		return GSResult.fail(GSError.CODE_INVALID, "slot id '%s' is not 1-64 of a-z 0-9 _ -" % slot)
 	return GSResult.success(null)
+
+
+## Whether the document under [param key] is itself broken. A missing migration step or a
+## save over [member GSSaveConfig.max_bytes] is this build's limit, and the file stays.
+func _load_found_damage(key: String) -> bool:
+	var raw := store.read(key)
+	if not raw.ok:
+		return false
+	var code := GSSaveDocument.decode(raw.value, config).code()
+	return code == GSError.CODE_PARSE or code == GSError.CODE_INTEGRITY or code == GSError.CODE_INVALID
 
 
 ## Fails with CODE_VERSION when [param key] holds a save this build is too old to read.

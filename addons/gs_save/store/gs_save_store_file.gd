@@ -121,9 +121,7 @@ func set_aside(key: String) -> GSResult:
 		return gate
 	if not FileAccess.file_exists(_path(key)):
 		return GSResult.fail(GSError.CODE_IO, "no save under '%s'" % key)
-	var target := _path(key) + aside_suffix
-	if FileAccess.file_exists(target):
-		DirAccess.remove_absolute(target)
+	var target := make_free_name(_path(key) + aside_suffix, FileAccess.file_exists)
 	var err := DirAccess.rename_absolute(_path(key), target)
 	if err != OK:
 		return GSResult.fail(GSError.CODE_IO, "cannot set '%s' aside" % key, error_string(err))
