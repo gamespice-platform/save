@@ -33,7 +33,7 @@ func keys() -> PackedStringArray:
 func set_aside(key: String) -> GSResult:
 	if not _data.has(key):
 		return GSResult.fail(GSError.CODE_IO, "no save under '%s'" % key)
-	var to := make_free_name(key + ".corrupt", _data.has)
+	var to := make_free_name(key + ".corrupt", func(candidate: String) -> bool: return _data.has(candidate))
 	_data[to] = _data[key]
 	_data.erase(key)
 	return GSResult.success(to)
